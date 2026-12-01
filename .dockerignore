@@ -1,0 +1,4 @@
+*
+!requirements.txt
+!snatch.py
+!docker/prune_oci.py

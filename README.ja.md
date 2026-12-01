@@ -55,6 +55,51 @@ sudo systemctl enable --now oracle-snatch
 tail -f snatch.log
 ```
 
+## Docker で走らせる
+
+ホストに Python の依存を入れたくなければ、コンテナで動かせます。uid 1000 で動き、結果は `./data/snatched.json` に書き出されます。正常終了（終了コード 0）では再起動せず、クラッシュ時のみ再起動します。
+
+```bash
+cp config.example.env config.env
+mkdir -p data
+
+# まず dry-run
+docker compose run --rm oracle-snatch --dry-run
+
+# 長期間実行
+docker compose up -d --build
+docker compose logs -f
+```
+
+Compose を使わず `docker run` だけでも動きます：
+
+```bash
+# イメージをビルド
+docker build -t oracle-snatch .
+
+# まず dry-run
+docker run --rm \
+  -v "$PWD/config.env:/app/config.env:ro" \
+  -v "$HOME/.oci:/home/snatch/.oci:ro" \
+  -v "$HOME/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro" \
+  -v "$PWD/data:/data" \
+  oracle-snatch --dry-run
+
+# バックグラウンドで長期実行
+docker run -d --name oracle-snatch --restart on-failure \
+  --log-opt max-size=10m --log-opt max-file=3 \
+  -v "$PWD/config.env:/app/config.env:ro" \
+  -v "$HOME/.oci:/home/snatch/.oci:ro" \
+  -v "$HOME/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro" \
+  -v "$PWD/data:/data" \
+  oracle-snatch
+
+# ログを見る
+docker logs -f oracle-snatch
+```
+
+注意：`~/.oci/config` の `key_file` は `~/.oci/xxx.pem` の形で書いてください。ホストの絶対パス（`/home/you/.oci/...` など）はコンテナ内に存在しません。ホストの uid が 1000 でなく、鍵が 600 パーミッションの場合は `docker-compose.yml` の `user:` 行を有効にしてください。`docker run` の場合は `--user "$(id -u):$(id -g)"` を付けてください。
+
 ## ハマったポイント
 
 - 無料の A1 枠はインスタンスごとではなく合計です。全部で 4 コア + 24 GB。4/24 の 1 台にしても、2/12 の 2 台に分けても構いません。超えると LimitExceeded になり、スクリプトはわざと止まります。文句を言わないでください。
@@ -68,6 +113,7 @@ tail -f snatch.log
 - `snatch.py`：ロジック全部、1 ファイル
 - `config.example.env`：全設定項目、コメント付き
 - `oracle-snatch.service`：systemd サービスのサンプル
+- `Dockerfile` / `docker-compose.yml`：コンテナ実行用
 
 ## ライセンス
 

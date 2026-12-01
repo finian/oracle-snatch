@@ -2,3 +2,4 @@ config.env
 snatched.json
 *.log
 __pycache__/
+data/

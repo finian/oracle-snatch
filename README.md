@@ -55,6 +55,51 @@ sudo systemctl enable --now oracle-snatch
 tail -f snatch.log
 ```
 
+## 用 Docker 跑
+
+不想在宿主机装 Python 依赖的话，可以用容器跑。容器以 uid 1000 运行，抢到的结果写到 `./data/snatched.json`；正常抢完（退出码 0）不会被重启，只有崩溃才会。
+
+```bash
+cp config.example.env config.env   # SSH_PUBLIC_KEY_FILE / OCI_CONFIG_FILE 保持默认即可
+mkdir -p data
+
+# 首次先 dry-run
+docker compose run --rm oracle-snatch --dry-run
+
+# 长期运行
+docker compose up -d --build
+docker compose logs -f
+```
+
+不用 Compose 的话，直接 `docker run` 也行：
+
+```bash
+# 构建镜像
+docker build -t oracle-snatch .
+
+# 首次先 dry-run
+docker run --rm \
+  -v "$PWD/config.env:/app/config.env:ro" \
+  -v "$HOME/.oci:/home/snatch/.oci:ro" \
+  -v "$HOME/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro" \
+  -v "$PWD/data:/data" \
+  oracle-snatch --dry-run
+
+# 后台长期运行
+docker run -d --name oracle-snatch --restart on-failure \
+  --log-opt max-size=10m --log-opt max-file=3 \
+  -v "$PWD/config.env:/app/config.env:ro" \
+  -v "$HOME/.oci:/home/snatch/.oci:ro" \
+  -v "$HOME/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro" \
+  -v "$PWD/data:/data" \
+  oracle-snatch
+
+# 看日志
+docker logs -f oracle-snatch
+```
+
+注意：`~/.oci/config` 里的 `key_file` 要写成 `~/.oci/xxx.pem` 这种形式，写成宿主机绝对路径（如 `/home/you/.oci/...`）在容器里找不到。宿主机 uid 不是 1000 且密钥是 600 权限时，在 `docker-compose.yml` 里打开 `user:` 那行；用 `docker run` 的话加上 `--user "$(id -u):$(id -g)"`。
+
 ## 踩过的坑
 
 - 免费 A1 额度是总量，不是每台一份：一共 4 核 + 24 GB。可以开一台 4/24，也可以拆成两台 2/12。超了就是 LimitExceeded，脚本会主动停，别怪它。
@@ -68,6 +113,7 @@ tail -f snatch.log
 - `snatch.py`：全部逻辑，一个文件
 - `config.example.env`：所有配置项，带注释
 - `oracle-snatch.service`：systemd 服务示例
+- `Dockerfile` / `docker-compose.yml`：容器运行方式
 
 ## 授权
 

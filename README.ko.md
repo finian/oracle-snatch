@@ -55,6 +55,51 @@ sudo systemctl enable --now oracle-snatch
 tail -f snatch.log
 ```
 
+## Docker로 돌리기
+
+호스트에 Python 의존성을 설치하기 싫다면 컨테이너로 돌릴 수 있습니다. uid 1000으로 실행되며 결과는 `./data/snatched.json`에 저장됩니다. 정상 종료(종료 코드 0)는 재시작하지 않고, 크래시일 때만 재시작합니다.
+
+```bash
+cp config.example.env config.env
+mkdir -p data
+
+# 먼저 dry-run
+docker compose run --rm oracle-snatch --dry-run
+
+# 장기 실행
+docker compose up -d --build
+docker compose logs -f
+```
+
+Compose 없이 `docker run`만으로도 됩니다:
+
+```bash
+# 이미지 빌드
+docker build -t oracle-snatch .
+
+# 먼저 dry-run
+docker run --rm \
+  -v "$PWD/config.env:/app/config.env:ro" \
+  -v "$HOME/.oci:/home/snatch/.oci:ro" \
+  -v "$HOME/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro" \
+  -v "$PWD/data:/data" \
+  oracle-snatch --dry-run
+
+# 백그라운드 장기 실행
+docker run -d --name oracle-snatch --restart on-failure \
+  --log-opt max-size=10m --log-opt max-file=3 \
+  -v "$PWD/config.env:/app/config.env:ro" \
+  -v "$HOME/.oci:/home/snatch/.oci:ro" \
+  -v "$HOME/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro" \
+  -v "$PWD/data:/data" \
+  oracle-snatch
+
+# 로그 보기
+docker logs -f oracle-snatch
+```
+
+참고: `~/.oci/config`의 `key_file`은 `~/.oci/xxx.pem` 형태로 써야 합니다. 호스트 절대 경로(`/home/you/.oci/...` 등)는 컨테이너 안에 없습니다. 호스트 uid가 1000이 아니고 키 파일 권한이 600이면 `docker-compose.yml`의 `user:` 줄을 켜세요. `docker run`이라면 `--user "$(id -u):$(id -g)"`를 추가하세요.
+
 ## 직접 겪은 함정
 
 - 무료 A1 한도는 인스턴스별이 아니라 합계입니다. 전부 합쳐 4코어 + 24GB. 4/24 한 대로 써도 되고, 2/12 두 대로 나눠도 됩니다. 넘으면 LimitExceeded가 뜨고, 스크립트는 일부러 멈춥니다. 스크립트 탓을 하지 마세요.
@@ -68,6 +113,7 @@ tail -f snatch.log
 - `snatch.py`: 로직 전부, 파일 하나
 - `config.example.env`: 모든 설정 항목, 주석 포함
 - `oracle-snatch.service`: systemd 서비스 예시
+- `Dockerfile` / `docker-compose.yml`: 컨테이너 실행용
 
 ## 라이선스
 

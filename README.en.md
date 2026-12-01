@@ -55,6 +55,51 @@ sudo systemctl enable --now oracle-snatch
 tail -f snatch.log
 ```
 
+## Running with Docker
+
+If you'd rather not install Python dependencies on the host, run it in a container. It runs as uid 1000 and writes results to `./data/snatched.json`. A clean finish (exit 0) is not restarted; only crashes are.
+
+```bash
+cp config.example.env config.env
+mkdir -p data
+
+# dry-run first
+docker compose run --rm oracle-snatch --dry-run
+
+# run long-term
+docker compose up -d --build
+docker compose logs -f
+```
+
+Without Compose, plain `docker run` works too:
+
+```bash
+# build the image
+docker build -t oracle-snatch .
+
+# dry-run first
+docker run --rm \
+  -v "$PWD/config.env:/app/config.env:ro" \
+  -v "$HOME/.oci:/home/snatch/.oci:ro" \
+  -v "$HOME/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro" \
+  -v "$PWD/data:/data" \
+  oracle-snatch --dry-run
+
+# run in the background, long-term
+docker run -d --name oracle-snatch --restart on-failure \
+  --log-opt max-size=10m --log-opt max-file=3 \
+  -v "$PWD/config.env:/app/config.env:ro" \
+  -v "$HOME/.oci:/home/snatch/.oci:ro" \
+  -v "$HOME/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro" \
+  -v "$PWD/data:/data" \
+  oracle-snatch
+
+# follow the logs
+docker logs -f oracle-snatch
+```
+
+Note: `key_file` in `~/.oci/config` must use the `~/.oci/xxx.pem` form; an absolute host path (like `/home/you/.oci/...`) won't exist inside the container. If your host uid isn't 1000 and the key files are mode 600, uncomment the `user:` line in `docker-compose.yml`, or add `--user "$(id -u):$(id -g)"` to `docker run`.
+
 ## Lessons learned the hard way
 
 - The free A1 allowance is a total pool, not per-instance: 4 cores + 24 GB altogether. One 4/24 machine, or split it into two 2/12 machines. Go over and you get LimitExceeded — the script stops on purpose, do not blame it.
@@ -68,6 +113,7 @@ tail -f snatch.log
 - `snatch.py`: all the logic, one file
 - `config.example.env`: every config option, commented
 - `oracle-snatch.service`: sample systemd service
+- `Dockerfile` / `docker-compose.yml`: container setup
 
 ## License
 

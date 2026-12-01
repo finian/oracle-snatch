@@ -37,7 +37,8 @@ except ImportError:
     sys.exit("The 'oci' package is not installed. Run: pip install oci")
 
 SHAPE = "VM.Standard.A1.Flex"
-RESULT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "snatched.json")
+RESULT_FILE = os.environ.get("ORACLE_SNATCH_RESULT") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "snatched.json")
 
 
 def log(msg):

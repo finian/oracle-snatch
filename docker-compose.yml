@@ -1,0 +1,20 @@
+services:
+  oracle-snatch:
+    build: .
+    image: oracle-snatch
+    container_name: oracle-snatch
+    # Exit 0 = done (got TARGET_COUNT instances); only restart on crashes.
+    restart: on-failure
+    # Container user is uid 1000. If your host uid differs and the key files
+    # are mode 600, uncomment and set it to your `id -u`:`id -g`.
+    # user: "1000:1000"
+    volumes:
+      - ./config.env:/app/config.env:ro
+      - ~/.oci:/home/snatch/.oci:ro
+      - ~/.ssh/id_ed25519.pub:/home/snatch/.ssh/id_ed25519.pub:ro
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
